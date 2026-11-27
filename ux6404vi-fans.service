@@ -1,0 +1,27 @@
+[Unit]
+Description=ASUS UX6404VI CoolerControl Device Service
+Before=coolercontrold.service
+PartOf=coolercontrold.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/local/libexec/ux6404vi-fans
+ExecStopPost=/usr/local/libexec/ux6404vi-fans recover
+RuntimeDirectory=ux6404vi-fans
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+CapabilityBoundingSet=CAP_SYS_RAWIO
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+Restart=on-failure
+RestartSec=2
+WatchdogSec=15
+TimeoutStartSec=10
+TimeoutStopSec=15
+
+[Install]
+WantedBy=coolercontrold.service

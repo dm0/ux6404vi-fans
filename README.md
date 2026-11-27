@@ -1,0 +1,74 @@
+# ASUS UX6404VI fans for CoolerControl
+
+A CoolerControl 5.1 Device Service for the ASUS Zenbook Pro 14 OLED UX6404VI.
+It exposes CPU and GPU fans as separate channels with RPM from `asus-wmi` and
+PWM from the Healthy Table v17 embedded controller. Apply fixed settings or
+CoolerControl Graph, Mix, and Overlay profiles to the channels in the normal
+Cooling UI. CoolerControl evaluates the curves and sends individual duty values.
+
+## Control behavior
+
+- Each channel accepts 35–100% duty. This initial floor is a conservative service
+  default, not a measurement of the fans' minimum stable speed.
+- The EC has one global manual mode. A channel that has no active setting runs
+  at 100% while the other channel is manually controlled. Resetting the final
+  active channel gives the EC automatic control of both fans.
+- Missing thermal telemetry, CPU package or ACPI temperature at or above 85 °C,
+  stale status polls, and EC write/readback failures trigger automatic recovery.
+  The service checks recovery by reading the EC mode back. After recovery,
+  explicitly reapply the desired settings in CoolerControl if necessary.
+- The systemd watchdog restarts a stalled service. The service records ownership
+  before switching to manual. An independent stop command and subsequent service
+  startup retry recovery if the previous process left the ownership marker.
+  Recovery still depends on a responsive EC and a functioning host. This service
+  does not extend the EC's hardware protection.
+- Use one EC writer. Stop this service before using EC diagnostics, another
+  Healthy Table tool, or another tool configured to manually control these fans.
+- The controller and protocol were bench-checked separately on UX6404VI. Validate
+  the installed service and sleep/resume behavior before relying on unattended
+  manual control. Reset both channels to Default before suspending until verified.
+
+## Build and install
+
+Requires Linux x86-64, Rust with Cargo, a C compiler, and `protoc`.
+
+```sh
+make
+make check
+```
+
+For optional staging without writing to the system, use `make install
+DESTDIR=/path/to/staging`. To install on the supported laptop, run:
+
+```sh
+sudo make install
+sudo systemctl daemon-reload
+sudo systemctl enable ux6404vi-fans.service
+sudo systemctl restart coolercontrold.service
+```
+
+The Debian/Ubuntu CoolerControl service runs as root and connects to a root-only
+Unix socket. A CoolerControl installation running as a different user cannot
+access this socket. The plugin appears under **Plugins** and as **ASUS Zenbook
+Fans** in **Devices**. The original ASUS hwmon device is still available for
+monitoring. Confirm RPM telemetry before applying any profile, and verify
+firmware automatic mode by setting both fan channels to Default.
+
+To stop manual control and disable the service:
+
+```sh
+sudo systemctl disable --now ux6404vi-fans.service
+```
+
+Inspect recovery or startup failures with
+`journalctl -u ux6404vi-fans.service -b`. An EC port access failure can occur if
+the running kernel denies raw I/O. The service has no fallback to unverified
+registers or firmware interfaces on other models.
+
+## Sources
+
+The gRPC protocol definitions are from the
+[CoolerControl 5.1.2 release](https://gitlab.com/coolercontrol/coolercontrol/-/tree/5.1.2/coolercontrold/daemon/resources/proto).
+The low-level EC transport in `native/` is from
+[Keyitdev/asus-fan-control-ec](https://github.com/Keyitdev/asus-fan-control-ec/tree/71fa54b5c3856797bcde4cbdebbed9a49454a42e),
+copyright 2026 Keyitdev. The files are distributed under GPL-3.0-or-later.

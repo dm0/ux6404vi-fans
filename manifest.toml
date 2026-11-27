@@ -1,0 +1,5 @@
+id = "ux6404vi-fans"
+type = "device"
+version = "0.1.0"
+description = "Independent CPU and GPU fan channels for the ASUS Zenbook Pro 14 OLED UX6404VI"
+address = "/run/ux6404vi-fans/device.sock"
