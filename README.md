@@ -8,8 +8,9 @@ Cooling UI. CoolerControl evaluates the curves and sends individual duty values.
 
 ## Control behavior
 
-- Each channel accepts 35–100% duty. This initial floor is a conservative service
-  default, not a measurement of the fans' minimum stable speed.
+- Each channel accepts 0–100% raw duty. A request is rejected if it would leave
+  both fans below 35% at the same time. This companion limit is a service
+  safeguard, not a measurement of either fan's minimum stable speed.
 - The EC has one global manual mode. A channel that has no active setting runs
   at 100% while the other channel is manually controlled. Resetting the final
   active channel gives the EC automatic control of both fans.
@@ -27,6 +28,15 @@ Cooling UI. CoolerControl evaluates the curves and sends individual duty values.
 - The controller and protocol were bench-checked separately on UX6404VI. Validate
   the installed service and sleep/resume behavior before relying on unattended
   manual control. Reset both channels to Default before suspending until verified.
+
+## Calibration
+
+At idle, reset both fan channels to **Default**. Open **Cooling → Calibration**,
+select the two fans under **ASUS Zenbook Fans**, and set **Fans at a time** to
+**1**. The sweep can request 0% on the selected fan while the other fan has no
+active setting and runs at 100%. Wait for both sweeps to complete. Review any
+existing profiles afterwards because CoolerControl remaps their duty scale
+when calibration is active.
 
 ## Build and install
 

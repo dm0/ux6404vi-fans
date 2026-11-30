@@ -45,7 +45,11 @@ fn channel_id(device: &str, channel: &str) -> Result<usize, Status> {
 }
 
 fn unavailable(error: std::io::Error) -> Status {
-    Status::unavailable(error.to_string())
+    if error.kind() == std::io::ErrorKind::WouldBlock {
+        Status::failed_precondition(error.to_string())
+    } else {
+        Status::unavailable(error.to_string())
+    }
 }
 
 impl<H: Hardware> Fans<H> {

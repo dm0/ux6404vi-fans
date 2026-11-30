@@ -1,9 +1,19 @@
 use std::time::{Duration, Instant};
 
-pub const MIN_DUTY: i32 = 35;
+pub const MIN_DUTY: i32 = 0;
 const LEASE: Duration = Duration::from_secs(8);
 const MAX_PWM: u8 = 255;
+const COMPANION_MIN_PWM: u8 = 89; // 35% rounded to the nearest PWM step.
 pub type Result<T> = std::io::Result<T>;
+
+fn pwm_matches(actual: u8, requested: u8) -> bool {
+    if requested == 0 {
+        actual == 0
+    } else {
+        actual.abs_diff(requested) <= 5
+            && (requested < COMPANION_MIN_PWM || actual >= COMPANION_MIN_PWM)
+    }
+}
 
 pub trait Hardware {
     fn manual(&mut self) -> Result<bool>;
@@ -56,7 +66,7 @@ impl<H: Hardware> Control<H> {
                         .iter()
                         .zip(self.requested)
                         .any(|(actual, requested)| {
-                            actual.abs_diff(requested.unwrap_or(MAX_PWM)) > 5
+                            !pwm_matches(*actual, requested.unwrap_or(MAX_PWM))
                         }))
             {
                 return Err(std::io::Error::other(
@@ -99,6 +109,15 @@ impl<H: Hardware> Control<H> {
         }
         let mut next = self.requested;
         next[channel] = Some(((percent * 255 + 50) / 100) as u8);
+        if next
+            .iter()
+            .all(|duty| duty.is_some_and(|pwm| pwm < COMPANION_MIN_PWM))
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::WouldBlock,
+                "only one fan may run below 35%; calibrate one fan at a time",
+            ));
+        }
         self.apply(next)
     }
 
@@ -148,14 +167,18 @@ impl<H: Hardware> Control<H> {
                 return Err(std::io::Error::other("EC did not enter manual mode"));
             }
         }
-        // In shared manual mode, an unassigned fan must keep cooling even
-        // though the firmware no longer updates its speed. Raise it first.
-        let order = if next[1].is_none() { [1, 0] } else { [0, 1] };
+        // Once the shared manual mode is on, establish the companion's duty
+        // before lowering the selected fan, including when that fan stops.
+        let order = if next[1].is_none() || next[0].is_some_and(|pwm| pwm < COMPANION_MIN_PWM) {
+            [1, 0]
+        } else {
+            [0, 1]
+        };
         for channel in order {
             let pwm = next[channel].unwrap_or(MAX_PWM);
-            if self.hardware.read_pwm(channel)?.abs_diff(pwm) > 5 {
+            if !pwm_matches(self.hardware.read_pwm(channel)?, pwm) {
                 self.hardware.write_pwm(channel, pwm)?;
-                if self.hardware.read_pwm(channel)?.abs_diff(pwm) > 5 {
+                if !pwm_matches(self.hardware.read_pwm(channel)?, pwm) {
                     return Err(std::io::Error::other(
                         "EC PWM readback differs from the request",
                     ));
@@ -256,6 +279,27 @@ mod tests {
     }
 
     #[test]
+    fn allows_zero_on_each_channel_one_at_a_time() {
+        let mut control = controller();
+        control.hardware.pwm = [3, 3];
+        for channel in [0, 1] {
+            control.set(channel, 0).unwrap();
+            assert_eq!(control.hardware.pwm[channel], 0);
+            assert_eq!(control.hardware.pwm[1 - channel], 255);
+            assert_eq!(
+                control.set(1 - channel, 34).unwrap_err().kind(),
+                std::io::ErrorKind::WouldBlock
+            );
+            assert_eq!(control.poll().unwrap()[1 - channel], 255);
+            control.set(1 - channel, 35).unwrap();
+            assert_eq!(control.hardware.pwm[1 - channel], COMPANION_MIN_PWM);
+            control.reset(channel).unwrap();
+            control.reset(1 - channel).unwrap();
+            assert!(!control.hardware.manual);
+        }
+    }
+
+    #[test]
     fn write_failure_and_overheating_release_both_fans() {
         let mut control = controller();
         control.hardware.fail_pwm = true;
@@ -312,7 +356,7 @@ mod tests {
             .fixed_duty(Request::new(FixedDutyRequest {
                 device_id: device_id.clone(),
                 channel_id: "cpu-fan".into(),
-                duty: 0,
+                duty: -1,
             }))
             .await
             .unwrap_err();
