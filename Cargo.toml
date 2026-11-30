@@ -1,8 +1,12 @@
 [package]
 name = "ux6404vi-fans"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
+description = "Independent fan control for the ASUS UX6404VI in CoolerControl"
+repository = "https://github.com/dm0/ux6404vi-fans"
+readme = "README.md"
+publish = false
 
 [dependencies]
 prost = "0.14"
