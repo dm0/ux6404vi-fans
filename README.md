@@ -31,12 +31,20 @@ Cooling UI. CoolerControl evaluates the curves and sends individual duty values.
 
 ## Calibration
 
-At idle, reset both fan channels to **Default**. Open **Cooling → Calibration**,
-select the two fans under **ASUS Zenbook Fans**, and set **Fans at a time** to
-**1**. The sweep can request 0% on the selected fan while the other fan has no
-active setting and runs at 100%. Wait for both sweeps to complete. Review any
-existing profiles afterwards because CoolerControl remaps their duty scale
-when calibration is active.
+At idle, set both fans under **ASUS Zenbook Fans** to a fixed speed, for
+example 50% raw duty for the first calibration. Confirm both fans are spinning
+at a stable speed. Keep both fixed settings active. A companion fan left at
+**Default** would run at 100% during the other fan's sweep.
+
+Open **Cooling → Calibration**, select both channels, and set **Fans at a
+time** to **1**. The sweep overrides one channel at a time, leaving the other
+at its fixed setting. CoolerControl restores the swept channel's saved fixed
+setting at the end of its sweep, before starting the next. The resting fan's
+raw duty must be at least 35% so the sweep can reach 0% on the other channel.
+
+After both sweeps complete, restore the desired fan settings or select
+**Default** on both channels to hand control back to firmware. Review existing
+profiles because CoolerControl remaps their duty scale after calibration.
 
 ## Build and install
 
